@@ -8,6 +8,7 @@ import pandas as pd
 import psycopg
 from psycopg.types.json import Jsonb
 
+from pipeline.load.locks import lock_date
 from pipeline.transform.clean import clean_records
 
 PRICE_COLUMNS = [
@@ -72,6 +73,7 @@ def build_date(conn: psycopg.Connection, source: str, day: dt.date) -> dict | No
         raise ValueError(f"run {run_id} for {day} has rows dated {sorted(other_dates)}")
 
     with conn.transaction():
+        lock_date(conn, "staging", source, day)  # another run on this date waits here
         for table in ("staging.prices", "staging.rejected_rows", "staging.builds"):
             conn.execute(
                 f"delete from {table} where source = %s and arrival_date = %s", (source, day)
