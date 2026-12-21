@@ -18,7 +18,7 @@ purpose (see [docs/decisions.md](docs/decisions.md)).
 - [x] 2a. Shared API client with tests
 - [x] 2b. Raw tables in PostgreSQL and a loader
 - [x] 3. Cleaning into a staging table
-- [ ] 4. Core tables: one fact table, three dimensions
+- [x] 4. Core tables: one fact table, three dimensions
 - [ ] 5. Data quality checks and a run log
 - [ ] 6. Airflow DAG for the daily load
 - [ ] 7. Backfill the last 2 years from the history API

@@ -68,6 +68,16 @@ state names before checking duplicates, and comparing parsed prices ("1000"
 and 1000 are equal), stops these from being counted as conflicts or reaching
 staging twice.
 
+## A small star schema in core
+One fact table (`fact_daily_price`) and three dimensions: date, market and
+commodity. Variety and grade stay as plain columns on the fact table instead of
+getting their own dimensions: they're just labels, and a separate table would
+add joins without adding anything. `date_id` is an integer like 20261221, which
+is readable and sorts correctly. The fact table has indexes on
+(commodity, date) and (market, date), the two ways the marts read it; the
+primary key already starts with the date. Facts for a source and date are
+replaced with delete-then-insert, like staging.
+
 ## Conflicting prices: reject both rows
 Sometimes a market reports two different prices for the same commodity,
 variety, grade and day. I can't tell which one is right, so cleaning rejects
