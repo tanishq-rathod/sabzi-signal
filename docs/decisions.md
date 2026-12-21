@@ -92,6 +92,19 @@ unusual row count); they're recorded and the run continues.
   the data is dated in IST. Between midnight and 5:30 am IST the UTC date is
   still yesterday.
 
+## Airflow with the LocalExecutor
+Airflow's official compose file uses the CeleryExecutor (Redis plus worker
+containers), which is built for spreading tasks over several machines. On one
+laptop the LocalExecutor runs tasks as processes of the scheduler: fewer
+containers, less memory, and nothing extra to explain. There's no triggerer
+either, because no task here is deferrable. Airflow keeps its own metadata in a
+separate Postgres (`airflow-db`), so its tables never mix with the warehouse.
+
+Each DAG task is a thin wrapper around a function in `pipeline/process.py`, so
+the logic is tested without Airflow, and `scripts/run_pipeline.py` can run the
+same steps without it. The pipeline code is imported inside the tasks, so the
+DAG processor can parse the file quickly.
+
 ## Conflicting prices: reject both rows
 Sometimes a market reports two different prices for the same commodity,
 variety, grade and day. I can't tell which one is right, so cleaning rejects

@@ -14,13 +14,13 @@ purpose (see [docs/decisions.md](docs/decisions.md)).
 ## Roadmap
 
 - [x] 0. Check what the two APIs really return
-- [x] 1. Daily collector (runs twice a day with Windows Task Scheduler for now)
+- [x] 1. Daily collector (also kept as a Windows scheduled task, as a backup)
 - [x] 2a. Shared API client with tests
 - [x] 2b. Raw tables in PostgreSQL and a loader
 - [x] 3. Cleaning into a staging table
 - [x] 4. Core tables: one fact table, three dimensions
 - [x] 5. Data quality checks and a run log
-- [ ] 6. Airflow DAG for the daily load
+- [x] 6. Airflow DAG for the daily load
 - [ ] 7. Backfill the last 2 years from the history API
 - [ ] 8. Two marts: weekly prices with spikes, and price spread across markets
 - [ ] 9. Reconciliation: rows from the API = rows loaded + rows rejected
@@ -126,6 +126,33 @@ run); warnings are recorded and the run carries on. Results go to
 `ops.dq_results`, rows flagged by the price check to `ops.flagged_rows`, and
 every run to `ops.pipeline_runs`. On the first real data, the price check
 flagged exactly the placeholder and per-kg rows from the incident note.
+
+## Stage 6: Airflow
+
+Airflow 3.4.1 runs in Docker next to the warehouse (`docker-compose.yml`), with
+the LocalExecutor: a cut-down version of Airflow's official compose file, with
+no Redis or Celery workers. The `daily_ingest` DAG (`dags/daily_ingest.py`) runs
+at 6:30 pm and 11:30 pm Indian time:
+
+```
+extract -> load_raw -> transform_staging -> quality_checks -> load_core -> log_run
+```
+
+Each task calls the same functions as `scripts/run_pipeline.py`. Tasks retry
+twice with exponential backoff; a failing task records its error in
+`ops.pipeline_runs` through a callback, and `log_run` runs even after a failure
+to set the final status. The Airflow UI is at http://localhost:8080 (login in
+`.env`).
+
+```
+docker compose up -d
+docker compose exec airflow-scheduler airflow dags trigger daily_ingest
+```
+
+The Windows scheduled task from Stage 1 stays on as a backup collector,
+because Airflow only runs while Docker is running and a missed day of the daily
+feed can't be fetched again. Extra runs are harmless: each gets its own raw
+folder, and staging uses the newest complete one.
 
 ## Tests
 
