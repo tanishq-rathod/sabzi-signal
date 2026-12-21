@@ -31,6 +31,26 @@ changes during the day, I keep both versions, and later steps can always be
 rebuilt from raw. `manifest.json` is written last, so a folder without one is a
 run that didn't finish.
 
+## Conflicting prices: reject both rows
+Sometimes a market reports two different prices for the same commodity,
+variety, grade and day. I can't tell which one is right, so cleaning rejects
+both with the reason "different prices for the same key" and counts them,
+instead of guessing. On 18 Dec 2026 this was 50 of about 2,700 history rows
+(25 pairs), and none in the daily feed.
+
+## Every row is accounted for
+Cleaning puts each input row in exactly one bucket: out of scope (another
+commodity the API filter matched), exact duplicate, rejected (with a reason),
+or clean. The four always add up to the input, which is what the
+reconciliation check will use.
+
+## Only state names get a mapping file
+State names vary (Keralam/Kerala, Chattisgarh/Chhattisgarh), and there are
+only about 30, so `mappings/states.csv` maps every spelling seen. A new
+spelling is kept as it is and reported. Markets (over 2,000) are only trimmed
+of spaces, and commodities need no mapping because only the five exact names
+in `config.py` are kept.
+
 ## Fake session and clock in tests
 The client takes the HTTP session, `sleep` and the clock as arguments. Tests pass
 fakes, so they never call the real API, and retry tests don't really wait

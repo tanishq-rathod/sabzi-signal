@@ -17,7 +17,7 @@ purpose (see [docs/decisions.md](docs/decisions.md)).
 - [x] 1. Daily collector (runs twice a day with Windows Task Scheduler for now)
 - [x] 2a. Shared API client with tests
 - [ ] 2b. Raw tables in PostgreSQL and a loader
-- [ ] 3. Cleaning into a staging table
+- [ ] 3. Cleaning into a staging table (cleaning code and tests done; the table waits for 2b)
 - [ ] 4. Core tables: one fact table, three dimensions
 - [ ] 5. Data quality checks and a run log
 - [ ] 6. Airflow DAG for the daily load
