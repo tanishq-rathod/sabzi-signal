@@ -82,7 +82,8 @@ def call(resource_id: str, key: str, **params: str | int) -> dict:
                 BASE_URL + resource_id, params=query, headers=HEADERS, timeout=TIMEOUT_SECONDS
             )
         except requests.RequestException as exc:
-            error = f"{type(exc).__name__}: {exc}"
+            # Connection errors include the full URL, and the URL contains the key.
+            error = f"{type(exc).__name__}: {exc}".replace(key, "***")
         else:
             if resp.status_code == 200:
                 time.sleep(PAUSE_SECONDS)
