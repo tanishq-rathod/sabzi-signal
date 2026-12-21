@@ -14,3 +14,8 @@ extend-exclude = ["data"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# The notebook adds the repo to sys.path before importing the pipeline (E402), and its
+# chart titles and plotting loops read better on one line (E501, B905).
+"*.ipynb" = ["E402", "E501", "B905"]

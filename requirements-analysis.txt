@@ -1,0 +1,5 @@
+# Only for analysis/findings.ipynb, not for the pipeline.
+-r requirements.txt
+matplotlib>=3.9
+nbconvert>=7
+ipykernel>=6
