@@ -1,6 +1,8 @@
-"""One pass of the pipeline over everything new: raw -> staging -> checks -> core.
+"""The pipeline's steps: raw -> staging -> checks -> core.
 
 Each step only touches what changed, so running it again does nothing new.
+Airflow runs them as separate tasks (dags/daily_ingest.py); run_pipeline()
+runs them in one go for scripts and tests.
 """
 
 from __future__ import annotations
@@ -18,6 +20,26 @@ from pipeline.quality.checks import run_checks
 from pipeline.transform.staging import build_changed_dates
 
 SOURCES = ("daily_api", "history_api")
+
+
+def load_raw_step(
+    conn: psycopg.Connection, stats: RunStats, raw_dir: Path = config.RAW_DIR
+) -> None:
+    """Load every finished run folder that isn't in raw yet."""
+    apply_ddl(conn)
+    loaded = load_new_runs(conn, raw_dir)
+    stats.rows_extracted += sum(loaded.loaded.values())
+    if loaded.unfinished:
+        stats.details["unfinished_runs"] = loaded.unfinished
+
+
+def staging_step(conn: psycopg.Connection, stats: RunStats) -> None:
+    """Rebuild staging for every date that has a newer complete run."""
+    for source in SOURCES:
+        for counts in build_changed_dates(conn, source).values():
+            stats.rows_rejected += counts["rejected"]
+            if counts["unmapped_states"]:
+                stats.details.setdefault("unmapped_states", []).extend(counts["unmapped_states"])
 
 
 def dates_needing_core(conn: psycopg.Connection, source: str) -> list[dt.date]:
@@ -43,31 +65,34 @@ def dates_needing_core(conn: psycopg.Connection, source: str) -> list[dt.date]:
     return [row[0] for row in rows]
 
 
-def check_and_load(conn: psycopg.Connection, source: str, day: dt.date, stats: RunStats) -> bool:
-    """Run the quality checks; load into core only if no critical check failed."""
-    results = run_checks(conn, source, day, stats.run_id)
-    failed = [r.name for r in results if r.severity == "critical" and not r.passed]
-    if failed:
-        stats.details.setdefault("blocked_dates", []).append(f"{source} {day}: {', '.join(failed)}")
-        return False
-    warnings = [r.name for r in results if r.severity == "warning" and not r.passed]
-    if warnings:
-        stats.details.setdefault("warnings", []).append(f"{source} {day}: {', '.join(warnings)}")
-    stats.rows_loaded += load_core_date(conn, source, day)
-    return True
+def checks_step(conn: psycopg.Connection, stats: RunStats) -> list[tuple[str, dt.date]]:
+    """Check every date waiting for core. Returns the (source, date) pairs that passed."""
+    passed = []
+    for source in SOURCES:
+        for day in dates_needing_core(conn, source):
+            results = run_checks(conn, source, day, stats.run_id)
+            failed = [r.name for r in results if r.severity == "critical" and not r.passed]
+            warned = [r.name for r in results if r.severity == "warning" and not r.passed]
+            if failed:
+                stats.details.setdefault("blocked_dates", []).append(
+                    f"{source} {day}: {', '.join(failed)}"
+                )
+                continue
+            if warned:
+                stats.details.setdefault("warnings", []).append(
+                    f"{source} {day}: {', '.join(warned)}"
+                )
+            passed.append((source, day))
+    return passed
+
+
+def core_step(conn: psycopg.Connection, stats: RunStats, dates: list[tuple[str, dt.date]]) -> None:
+    for source, day in dates:
+        stats.rows_loaded += load_core_date(conn, source, day)
 
 
 def run_pipeline(conn: psycopg.Connection, stats: RunStats, raw_dir: Path = config.RAW_DIR) -> None:
-    apply_ddl(conn)
-    loaded = load_new_runs(conn, raw_dir)
-    stats.rows_extracted += sum(loaded.loaded.values())
-    if loaded.unfinished:
-        stats.details["unfinished_runs"] = loaded.unfinished
-
-    for source in SOURCES:
-        for counts in build_changed_dates(conn, source).values():
-            stats.rows_rejected += counts["rejected"]
-            if counts["unmapped_states"]:
-                stats.details.setdefault("unmapped_states", []).extend(counts["unmapped_states"])
-        for day in dates_needing_core(conn, source):
-            check_and_load(conn, source, day, stats)
+    """All steps in order, for scripts and tests."""
+    load_raw_step(conn, stats, raw_dir)
+    staging_step(conn, stats)
+    core_step(conn, stats, checks_step(conn, stats))

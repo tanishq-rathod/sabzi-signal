@@ -52,6 +52,57 @@ def finish_run(conn: psycopg.Connection, stats: RunStats, status: str) -> None:
     )
 
 
+def add_to_run(conn: psycopg.Connection, stats: RunStats) -> None:
+    """Add one step's counts and notes to its run (Airflow runs each step as a task)."""
+    with conn.transaction():
+        row = conn.execute(
+            "select details from ops.pipeline_runs where run_id = %s for update", (stats.run_id,)
+        ).fetchone()
+        details = (row[0] if row else None) or {}
+        for key, value in stats.details.items():
+            if isinstance(value, list):
+                details[key] = details.get(key, []) + value
+            else:
+                details[key] = value
+        conn.execute(
+            """
+            update ops.pipeline_runs
+            set rows_extracted = coalesce(rows_extracted, 0) + %s,
+                rows_loaded = coalesce(rows_loaded, 0) + %s,
+                rows_rejected = coalesce(rows_rejected, 0) + %s,
+                details = %s
+            where run_id = %s
+            """,
+            (
+                stats.rows_extracted,
+                stats.rows_loaded,
+                stats.rows_rejected,
+                Jsonb(details),
+                stats.run_id,
+            ),
+        )
+
+
+def close_run(conn: psycopg.Connection, run_id: str) -> str:
+    """Set the final status: failed if a step failed or a date was blocked."""
+    status, details = conn.execute(
+        "select status, details from ops.pipeline_runs where run_id = %s", (run_id,)
+    ).fetchone()
+    details = details or {}
+    final = "failed" if status == "failed" or details.get("blocked_dates") else "success"
+    conn.execute(
+        "update ops.pipeline_runs set status = %s, finished_at = now() where run_id = %s",
+        (final, run_id),
+    )
+    return final
+
+
+def mark_failed(conn: psycopg.Connection, run_id: str, step: str, error: str) -> None:
+    """Record that a step failed (used by the Airflow failure callback)."""
+    add_to_run(conn, RunStats(run_id, details={"failures": [f"{step}: {error}"]}))
+    conn.execute("update ops.pipeline_runs set status = 'failed' where run_id = %s", (run_id,))
+
+
 @contextmanager
 def logged_run(conn: psycopg.Connection, job: str, run_id: str | None = None) -> Iterator[RunStats]:
     """Wrap a pipeline run: 'running' at the start, then 'success' or 'failed' at the end.
