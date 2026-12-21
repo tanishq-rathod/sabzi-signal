@@ -86,7 +86,11 @@ def call(resource_id: str, key: str, **params: str | int) -> dict:
         else:
             if resp.status_code == 200:
                 time.sleep(PAUSE_SECONDS)
-                return resp.json()
+                body = resp.json()
+                # Errors from the search backend arrive as HTTP 200 with status "error".
+                if body.get("status") != "ok":
+                    sys.exit(f"API error inside a 200 response: {str(body.get('message'))[:300]}")
+                return body
             if resp.status_code not in RETRY_STATUSES:
                 sys.exit(f"HTTP {resp.status_code} from API (not retrying): {resp.text[:300]}")
             error = f"HTTP {resp.status_code}"
@@ -194,8 +198,16 @@ def profile_day(records: list[dict], prefix: str) -> None:
             bad_order += 1
     say(f"rows with unparseable prices: {bad_value}; rows where NOT min<=modal<=max: {bad_order}")
 
-    dupes = Counter(tuple(r.get(c) for c in key_cols) for r in records)
-    say(f"duplicate natural keys: {sum(c - 1 for c in dupes.values() if c > 1)}")
+    # Two different problems look alike: identical copies (from unstable paging) and
+    # the same natural key with different prices (a real data conflict).
+    exact = Counter(json.dumps(r, sort_keys=True) for r in records)
+    prices_by_key: dict[tuple, set] = {}
+    for r in records:
+        key = tuple(r.get(c) for c in key_cols)
+        prices_by_key.setdefault(key, set()).add(tuple(r.get(price[k]) for k in price))
+    conflicts = sum(1 for p in prices_by_key.values() if len(p) > 1)
+    say(f"unique rows: {len(exact)} (exact copies: {len(records) - len(exact)})")
+    say(f"natural keys with conflicting prices: {conflicts}")
 
 
 def check_daily(key: str) -> tuple[str | None, int]:
