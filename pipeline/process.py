@@ -1,4 +1,4 @@
-"""The pipeline's steps: raw -> staging -> checks -> core.
+"""The pipeline's steps: raw -> staging -> checks -> core -> marts -> reconcile.
 
 Each step only touches what changed, so running it again does nothing new.
 Airflow runs them as separate tasks (dags/daily_ingest.py); run_pipeline()
@@ -15,8 +15,10 @@ import psycopg
 from pipeline import config
 from pipeline.load.core import load_core_date
 from pipeline.load.postgres import apply_ddl, load_new_runs
+from pipeline.marts import build_marts
 from pipeline.ops.run_log import RunStats
 from pipeline.quality.checks import run_checks
+from pipeline.quality.reconcile import reconcile
 from pipeline.transform.staging import build_changed_dates
 
 SOURCES = ("daily_api", "history_api")
@@ -91,8 +93,24 @@ def core_step(conn: psycopg.Connection, stats: RunStats, dates: list[tuple[str, 
         stats.rows_loaded += load_core_date(conn, source, day)
 
 
+def marts_step(conn: psycopg.Connection, stats: RunStats) -> None:
+    stats.details["marts"] = build_marts(conn)
+
+
+def reconcile_step(conn: psycopg.Connection, stats: RunStats) -> None:
+    """Check every date's rows add up from the API to core; any gap fails the run."""
+    summary = reconcile(conn, stats.run_id)
+    failed = [
+        f"{name}: {s['dates_failed']} dates" for name, s in summary.items() if s["dates_failed"]
+    ]
+    if failed:
+        stats.details.setdefault("recon_failures", []).extend(failed)
+
+
 def run_pipeline(conn: psycopg.Connection, stats: RunStats, raw_dir: Path = config.RAW_DIR) -> None:
     """All steps in order, for scripts and tests."""
     load_raw_step(conn, stats, raw_dir)
     staging_step(conn, stats)
     core_step(conn, stats, checks_step(conn, stats))
+    marts_step(conn, stats)
+    reconcile_step(conn, stats)

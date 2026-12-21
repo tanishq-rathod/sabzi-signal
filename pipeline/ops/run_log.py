@@ -20,6 +20,11 @@ class RunStats:
     details: dict = field(default_factory=dict)
 
 
+def problems_found(details: dict) -> bool:
+    """A run fails if a date was blocked by a critical check or rows didn't reconcile."""
+    return bool(details.get("blocked_dates") or details.get("recon_failures"))
+
+
 def start_run(conn: psycopg.Connection, job: str, run_id: str | None = None) -> str:
     run_id = run_id or f"{job}_{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
     conn.execute(
@@ -89,7 +94,7 @@ def close_run(conn: psycopg.Connection, run_id: str) -> str:
         "select status, details from ops.pipeline_runs where run_id = %s", (run_id,)
     ).fetchone()
     details = details or {}
-    final = "failed" if status == "failed" or details.get("blocked_dates") else "success"
+    final = "failed" if status == "failed" or problems_found(details) else "success"
     conn.execute(
         "update ops.pipeline_runs set status = %s, finished_at = now() where run_id = %s",
         (final, run_id),
@@ -126,4 +131,4 @@ def logged_run(conn: psycopg.Connection, job: str, run_id: str | None = None) ->
         stats.details["error"] = f"{type(exc).__name__}: {exc}"
         finish_run(conn, stats, "failed")
         raise
-    finish_run(conn, stats, "failed" if stats.details.get("blocked_dates") else "success")
+    finish_run(conn, stats, "failed" if problems_found(stats.details) else "success")

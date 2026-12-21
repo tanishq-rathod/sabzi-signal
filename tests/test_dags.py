@@ -32,7 +32,16 @@ def test_both_dags_load_without_errors(dagbag):
 
 def test_daily_ingest_order(dagbag):
     dag = dagbag.get_dag("daily_ingest")
-    order = ["extract", "load_raw", "transform_staging", "quality_checks", "load_core", "log_run"]
+    order = [
+        "extract",
+        "load_raw",
+        "transform_staging",
+        "quality_checks",
+        "load_core",
+        "build_marts",
+        "reconcile",
+        "log_run",
+    ]
     for upstream, downstream in zip(order, order[1:], strict=False):
         assert downstream in dag.get_task(upstream).downstream_task_ids
     assert dag.get_task("log_run").trigger_rule == "all_done"

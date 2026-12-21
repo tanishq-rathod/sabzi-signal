@@ -1,6 +1,7 @@
 """daily_ingest: collect the daily feed and push everything new through the pipeline.
 
-    extract -> load_raw -> transform_staging -> quality_checks -> load_core -> log_run
+    extract -> load_raw -> transform_staging -> quality_checks -> load_core
+            -> build_marts -> reconcile -> log_run
 
 Every step only handles what's new, so a rerun is safe. Each run is recorded in
 ops.pipeline_runs; a failing task records its error there through the callback.
@@ -105,6 +106,28 @@ def daily_ingest():
             core_step(conn, stats, [(s, dt.date.fromisoformat(d)) for s, d in passed])
             add_to_run(conn, stats)
 
+    @task
+    def build_marts() -> None:
+        from pipeline.load.postgres import connect
+        from pipeline.ops.run_log import RunStats, add_to_run
+        from pipeline.process import marts_step
+
+        with connect() as conn:
+            stats = RunStats(_run_id())
+            marts_step(conn, stats)
+            add_to_run(conn, stats)
+
+    @task
+    def reconcile() -> None:
+        from pipeline.load.postgres import connect
+        from pipeline.ops.run_log import RunStats, add_to_run
+        from pipeline.process import reconcile_step
+
+        with connect() as conn:
+            stats = RunStats(_run_id())
+            reconcile_step(conn, stats)
+            add_to_run(conn, stats)
+
     @task(trigger_rule="all_done", retries=0)
     def log_run() -> None:
         """Runs even if a step failed. Fails the DAG run if anything went wrong."""
@@ -114,12 +137,12 @@ def daily_ingest():
         with connect() as conn:
             status = close_run(conn, _run_id())
         if status != "success":
-            raise RuntimeError("run failed or a date was blocked: see ops.pipeline_runs")
+            raise RuntimeError("run failed, a date was blocked or rows didn't reconcile: see ops")
 
     raw = load_raw(extract())
     checked = quality_checks()
     raw >> transform_staging() >> checked
-    load_core(checked) >> log_run()
+    load_core(checked) >> build_marts() >> reconcile() >> log_run()
 
 
 daily_ingest()
