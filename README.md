@@ -4,14 +4,27 @@ A data pipeline for daily wholesale prices of tomato, onion, potato, green
 chilli and garlic in Indian mandis (agricultural markets), using open data
 from data.gov.in.
 
-The question: when these prices spike, which states and markets move first,
-and how far apart are prices across markets on the same day?
+The question: how far apart are prices for the same vegetable across markets
+on the same day, and when do they spike?
 
-**Status: work in progress.** I'm building it in stages. Done so far:
-Stage 0 (checking the source APIs) and Stage 1 (a daily collector).
+**Status: work in progress.** Stack: Python, pandas, PostgreSQL, plain SQL,
+Airflow 3, Docker Compose, pytest, GitHub Actions. I've kept the scope small on
+purpose (see [docs/decisions.md](docs/decisions.md)).
 
-Planned stack: Python, pandas, PostgreSQL, plain SQL transforms, Airflow 3,
-Docker Compose, pytest, GitHub Actions.
+## Roadmap
+
+- [x] 0. Check what the two APIs really return
+- [x] 1. Daily collector (runs twice a day with Windows Task Scheduler for now)
+- [x] 2a. Shared API client with tests
+- [ ] 2b. Raw tables in PostgreSQL and a loader
+- [ ] 3. Cleaning into a staging table
+- [ ] 4. Core tables: one fact table, three dimensions
+- [ ] 5. Data quality checks and a run log
+- [ ] 6. Airflow DAG for the daily load
+- [ ] 7. Backfill the last 2 years from the history API
+- [ ] 8. Two marts: weekly prices with spikes, and price spread across markets
+- [ ] 9. Reconciliation: rows from the API = rows loaded + rows rejected
+- [ ] 10. CI on GitHub Actions and a short findings notebook
 
 ## Stage 0: checking the data first
 
