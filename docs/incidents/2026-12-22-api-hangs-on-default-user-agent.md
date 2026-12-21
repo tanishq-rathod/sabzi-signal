@@ -29,4 +29,5 @@ their setup, so this is based only on the test above.
   or a browser.
 - Timeout reduced from 60 s to 30 s. Normal responses take about 1 s, so 60 s
   just made the problem slower to notice.
-- The API client in Stage 2 will set the same header, with a test for it.
+- The shared API client (`pipeline/extract/datagov_client.py`) sends the same
+  header, checked by `test_sends_user_agent_key_format_and_timeout`.

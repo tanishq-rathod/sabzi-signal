@@ -54,9 +54,9 @@ actually return. Run on 22 Dec 2026 with my own key: roughly 220 calls in
   rule in Stage 3 and count how often it happens.
 - **Missed days:** a day the daily job misses can be recovered from the history
   API about a day later.
-- **Backfill:** data before about 2006 is thin. Starting from 2015 would be
-  roughly 26,000 calls, around 11 hours at the speed seen here (a rough
-  estimate). Final range decided in Stage 7.
+- **Backfill:** data before about 2006 is thin, and going back to 2015 would
+  take roughly 26,000 calls (around 11 hours at the speed seen here). Decided
+  later: backfill only the last 2 years (see `decisions.md`).
 
 ## Not checked yet
 - Whether the history `Commodity` filter also matches words.
