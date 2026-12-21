@@ -28,13 +28,13 @@ def row(**changes) -> dict:
     return {**base, **changes}
 
 
-def clean(rows, commodities=("Tomato",), **kwargs):
-    return clean_records(rows, "daily_api", "run1", commodities, STATE_MAP, **kwargs)
+def clean(rows, commodities=("Tomato",), state_map=None):
+    return clean_records(rows, "daily_api", "run1", commodities, state_map or STATE_MAP)
 
 
 def assert_counts_add_up(result):
     c = result.counts
-    assert c["input"] == c["out_of_scope"] + c["exact_duplicates"] + c["rejected"] + c["clean"]
+    assert c["input"] == c["out_of_scope"] + c["duplicates"] + c["rejected"] + c["clean"]
 
 
 @pytest.mark.parametrize(
@@ -84,7 +84,7 @@ def test_other_commodities_are_out_of_scope_not_rejected():
 
 def test_exact_copies_are_dropped_and_counted():
     result = clean(records("daily_page_repeated_row.json"))
-    assert result.counts["exact_duplicates"] == 1
+    assert result.counts["duplicates"] == 1
     assert result.counts["clean"] == 2
     assert_counts_add_up(result)
 
@@ -138,7 +138,7 @@ def test_empty_input():
     assert result.counts == {
         "input": 0,
         "out_of_scope": 0,
-        "exact_duplicates": 0,
+        "duplicates": 0,
         "rejected": 0,
         "clean": 0,
     }
@@ -150,3 +150,20 @@ def test_mapping_file_covers_known_messy_names():
     assert mapping["Chattisgarh"] == "Chhattisgarh"
     assert mapping["Uttrakhand"] == "Uttarakhand"
     assert mapping["Pondicherry"] == "Puducherry"
+
+
+def test_two_spellings_of_one_state_are_one_key():
+    # Same market and prices, state spelled two ways: one report, not a conflict.
+    result = clean(
+        [row(state="Keralam"), row(state="Kerala")],
+        state_map={"Keralam": "Kerala", "Kerala": "Kerala"},
+    )
+    assert result.counts["clean"] == 1
+    assert result.counts["duplicates"] == 1
+    assert result.counts["rejected"] == 0
+
+
+def test_price_as_text_and_as_number_is_the_same_price():
+    result = clean([row(modal_price=1000), row(modal_price="1000")])
+    assert result.counts["clean"] == 1
+    assert result.counts["duplicates"] == 1

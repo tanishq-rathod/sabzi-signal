@@ -3,7 +3,7 @@
 Takes a plain list of records (as the API returned them), so it can be tested
 without a database. Every input row ends up in exactly one place:
 
-    input = out_of_scope + exact_duplicates + rejected + clean
+    input = out_of_scope + duplicates + rejected + clean
 
 which is what the reconciliation check relies on later.
 """
@@ -66,16 +66,14 @@ def clean_records(
     for col in TEXT_COLUMNS + ["arrival_date"]:
         # Some market names come with trailing spaces ("APMC Nagpur ").
         df[col] = df[col].astype("string").str.strip()
+    # Map state spellings first, so "Kerala" and "Keralam" are the same key below.
+    df["state_raw"] = df["state"]
+    df["state"] = df["state"].map(lambda s: state_map.get(s, s), na_action="ignore")
 
     # The API's commodity filter matches words, so "Onion Green" arrives with Onion.
     in_scope = df["commodity"].isin(list(commodities))
     counts["out_of_scope"] = int((~in_scope).sum())
     df = df[in_scope]
-
-    # Identical copies of a row carry no information.
-    before = len(df)
-    df = df.drop_duplicates()
-    counts["exact_duplicates"] = before - len(df)
 
     reasons = pd.Series("", index=df.index, dtype="string")
 
@@ -93,8 +91,15 @@ def clean_records(
     prices = df[PRICE_COLUMNS].apply(pd.to_numeric, errors="coerce")
     reject(prices.isna().any(axis=1), "price is not a number")
 
-    # Same market, commodity, variety, grade and day but different prices: we can't
-    # tell which is right, so neither is used.
+    # Same key and same prices: copies of one report (the API sends some twice).
+    # Compared after parsing, so "2862" and 2862 count as the same price.
+    usable = reasons == ""
+    keyed = df[NATURAL_KEY].assign(**{c: prices[c] for c in PRICE_COLUMNS})
+    copies = keyed[usable].duplicated(keep="first").reindex(df.index, fill_value=False)
+    counts["duplicates"] = int(copies.sum())
+    df, dates, prices, reasons = df[~copies], dates[~copies], prices[~copies], reasons[~copies]
+
+    # Same key but different prices: we can't tell which is right, so neither is used.
     usable = reasons == ""
     conflict = df[usable].duplicated(NATURAL_KEY, keep=False)
     reject(conflict.reindex(df.index, fill_value=False), "different prices for the same key")
@@ -109,8 +114,8 @@ def clean_records(
             "source": source,
             "run_id": run_id,
             "arrival_date": dates[good].dt.date,
-            "state": kept["state"].map(lambda s: state_map.get(s, s)),
-            "state_raw": kept["state"],
+            "state": kept["state"],
+            "state_raw": kept["state_raw"],
             "district": kept["district"],
             "market": kept["market"],
             "commodity": kept["commodity"],
