@@ -62,6 +62,18 @@ The date is the `arrival_date` in the data, not the day the script ran.
 problems, so a folder without one is a run that didn't finish. The exit code
 is 0 only if every check passed. One run takes about a minute.
 
+## Tests
+
+The API client (`pipeline/extract/datagov_client.py`) is tested without calling
+the real API: a fake session returns responses saved from real calls
+(`tests/fixtures/`), including broken ones.
+
+```
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest
+.venv\Scripts\ruff.exe check .
+```
+
 ## Data
 
 - Current Daily Price of Various Commodities from Various Markets (Mandi)

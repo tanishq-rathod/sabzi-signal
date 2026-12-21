@@ -1,0 +1,158 @@
+{
+  "created": 1627939168,
+  "updated": 1797879648,
+  "created_date": "2021-08-02T21:19:28Z",
+  "updated_date": "2026-12-21T19:00:48Z",
+  "active": "1",
+  "index_name": "9ef84268-d588-465a-a308-a864a43d0070",
+  "org": [
+    "Ministry of Agriculture and Farmers Welfare",
+    "Department of Agriculture and Farmers Welfare"
+  ],
+  "org_type": "Central",
+  "source": "data.gov.in",
+  "title": "Current Daily Price of Various Commodities from Various Markets (Mandi)",
+  "external_ws_url": "",
+  "visualizable": "1",
+  "field": [
+    {
+      "name": "State",
+      "id": "state",
+      "type": "keyword"
+    },
+    {
+      "name": "District",
+      "id": "district",
+      "type": "keyword"
+    },
+    {
+      "name": "Market",
+      "id": "market",
+      "type": "keyword"
+    },
+    {
+      "name": "Commodity",
+      "id": "commodity",
+      "type": "keyword"
+    },
+    {
+      "name": "Variety",
+      "id": "variety",
+      "type": "keyword"
+    },
+    {
+      "name": "Grade",
+      "id": "grade",
+      "type": "keyword"
+    },
+    {
+      "name": "Arrival_Date",
+      "id": "arrival_date",
+      "type": "date"
+    },
+    {
+      "name": "Min_x0020_Price",
+      "id": "min_price",
+      "type": "double"
+    },
+    {
+      "name": "Max_x0020_Price",
+      "id": "max_price",
+      "type": "double"
+    },
+    {
+      "name": "Modal_x0020_Price",
+      "id": "modal_price",
+      "type": "double"
+    }
+  ],
+  "external_ws": 0,
+  "catalog_uuid": "6141ea17-a69d-4713-b600-0a43c8fd9a6c",
+  "sector": [
+    "Agriculture",
+    "Agricultural Marketing"
+  ],
+  "target_bucket": {
+    "field": "9ef84268-d588-465a-a308-a864a43d0070",
+    "index": "daily_mandi_price",
+    "type": "6141ea17-a69d-4713-b600-0a43c8fd9a6c"
+  },
+  "desc": "Current Daily Price of Various Commodities from Various Markets (Mandi)",
+  "field_exposed": [
+    {
+      "name": "State",
+      "id": "state.keyword",
+      "type": "keyword"
+    },
+    {
+      "name": "District",
+      "id": "district",
+      "type": "keyword"
+    },
+    {
+      "name": "Market",
+      "id": "market",
+      "type": "keyword"
+    },
+    {
+      "name": "Commodity",
+      "id": "commodity",
+      "type": "keyword"
+    },
+    {
+      "name": "Variety",
+      "id": "variety",
+      "type": "keyword"
+    },
+    {
+      "name": "Grade",
+      "id": "grade",
+      "type": "keyword"
+    }
+  ],
+  "message": "Resource lists",
+  "version": "2.2.0",
+  "status": "ok",
+  "total": 3,
+  "count": 3,
+  "limit": "1000",
+  "offset": "0",
+  "records": [
+    {
+      "state": "Keralam",
+      "district": "Kozhikode(Calicut)",
+      "market": "Mukkom Market",
+      "commodity": "Tomato",
+      "variety": "Tomato",
+      "grade": "FAQ",
+      "arrival_date": "21/12/2026",
+      "min_price": 3000,
+      "max_price": 3500,
+      "modal_price": 3200
+    },
+    {
+      "state": "Keralam",
+      "district": "Ernakulam",
+      "market": "Thrippunithura Market",
+      "commodity": "Tomato",
+      "variety": "Tomato",
+      "grade": "Medium",
+      "arrival_date": "21/12/2026",
+      "min_price": 4500,
+      "max_price": 5600,
+      "modal_price": 4700
+    },
+    {
+      "state": "Keralam",
+      "district": "Kozhikode(Calicut)",
+      "market": "Mukkom Market",
+      "commodity": "Tomato",
+      "variety": "Tomato",
+      "grade": "FAQ",
+      "arrival_date": "21/12/2026",
+      "min_price": 3000,
+      "max_price": 3500,
+      "modal_price": 3200
+    }
+  ]
+}

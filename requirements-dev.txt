@@ -1,0 +1,4 @@
+# Only needed to develop and test, not to run the pipeline.
+-r requirements.txt
+pytest>=8,<9
+ruff>=0.8
