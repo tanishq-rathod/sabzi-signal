@@ -31,7 +31,7 @@ def test_both_dags_load_without_errors(dagbag):
 
 
 def test_daily_ingest_order(dagbag):
-    dag = dagbag.get_dag("daily_ingest")
+    dag = dagbag.dags["daily_ingest"]
     order = [
         "extract",
         "load_raw",
@@ -49,7 +49,7 @@ def test_daily_ingest_order(dagbag):
 
 
 def test_historical_backfill_is_manual_and_one_chunk_at_a_time(dagbag):
-    dag = dagbag.get_dag("historical_backfill")
+    dag = dagbag.dags["historical_backfill"]
     assert type(dag.timetable).__name__ == "NullTimetable"  # no schedule: manual only
     assert dag.get_task("fetch_chunk").max_active_tis_per_dagrun == 1
     assert dag.get_task("process").trigger_rule == "all_done"

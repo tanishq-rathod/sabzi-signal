@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: lint and tests (with PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: sabzi
+          POSTGRES_USER: sabzi
+          POSTGRES_PASSWORD: ci_only_password  # a throwaway database inside CI
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U sabzi"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5433"
+      POSTGRES_DB: sabzi
+      POSTGRES_USER: sabzi
+      POSTGRES_PASSWORD: ci_only_password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      # The database tests (loader, staging, checks, marts, reconciliation and the
+      # end-to-end integration test) run against the Postgres service above.
+      - run: pytest -v
+
+  dags:
+    name: DAG integrity (in the Airflow image)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the same Airflow image used locally
+        run: docker build -f docker/airflow/Dockerfile -t sabzi-airflow:ci .
+      - name: Import the DAGs and check their shape
+        run: >-
+          docker run --rm -v "$PWD:/opt/sabzi" -w /opt/sabzi
+          -e PYTHONPATH=/opt/sabzi -e PYTHONDONTWRITEBYTECODE=1
+          --entrypoint bash sabzi-airflow:ci
+          -c "pip install -q pytest && python -m pytest -v -p no:cacheprovider tests/test_dags.py"
