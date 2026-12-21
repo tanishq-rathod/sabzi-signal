@@ -29,7 +29,9 @@ HISTORY_RESOURCE_ID = "35985678-0d79-46b4-9ed6-6f13308a1d24"
 
 # The API gave no response to the default "python-requests" User-Agent (docs/incidents/).
 USER_AGENT = "sabzi-signal/0.1 (portfolio data project)"
-TIMEOUT_SECONDS = 30
+# Normal responses take about 1 s, but some requests hang until the timeout (about one
+# in ten during the backfill), and a retry then succeeds at once. 10 s keeps a hang cheap.
+TIMEOUT_SECONDS = 10
 PAUSE_SECONDS = 0.5  # gap between calls, to go easy on a free public API
 MAX_ATTEMPTS = 5
 PAGE_SIZE = 1000  # the API's maximum
