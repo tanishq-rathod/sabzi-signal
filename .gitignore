@@ -1,0 +1,18 @@
+# Secrets: the API key lives here and must never be committed
+.env
+
+# Downloaded data is large and rebuildable from the APIs
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

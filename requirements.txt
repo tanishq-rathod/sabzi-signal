@@ -1,0 +1,2 @@
+# Added stage by stage, so every dependency has a reason to be here.
+requests>=2.32,<3
