@@ -29,7 +29,7 @@ OUT_DIR = ROOT / "data" / "stage0"
 TIMEOUT_SECONDS = 30
 # Requests with the default "python-requests/x.y" User-Agent got no response in testing
 # (see docs/incidents/), so we send our own.
-HEADERS = {"User-Agent": "mandi-price-pipeline/0.1 (portfolio data project)"}
+HEADERS = {"User-Agent": "sabzi-signal/0.1 (portfolio data project)"}
 PAUSE_SECONDS = 0.5  # politeness gap between calls
 MAX_ATTEMPTS = 5
 RETRY_STATUSES = {429, 500, 502, 503, 504}

@@ -1,4 +1,4 @@
-# mandi-price-pipeline
+# sabzi-signal
 
 A data pipeline for daily wholesale prices of tomato, onion, potato, green
 chilli and garlic in Indian mandis (agricultural markets), using open data

@@ -13,8 +13,8 @@ Same URL, same key (the public sample key), sent different ways:
 - `requests` with its default User-Agent `python-requests/2.32.5`: no
   response, timed out (tried with 40 s and 25 s timeouts)
 - `requests` with User-Agent `curl/8.0`: HTTP 200 in 0.8 s
-- `requests` with User-Agent `mandi-price-pipeline/0.1 (portfolio data project)`:
-  HTTP 200 in 0.9 s
+- `requests` with User-Agent `mandi-price-pipeline/0.1 (portfolio data project)`
+  (the project's name at the time): HTTP 200 in 0.9 s
 
 Only the User-Agent changed between the calls that failed and the ones that
 worked.
