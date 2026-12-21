@@ -1,0 +1,30 @@
+# Local services. For now only the warehouse database; Airflow joins in Stage 6.
+# Start:  docker compose up -d      Stop:  docker compose down
+# Settings come from .env (see .env.example).
+
+# Fixed project name, so volume names don't depend on the folder the repo is in.
+name: sabzi-signal
+
+services:
+  warehouse:
+    image: postgres:17
+    container_name: sabzi-warehouse
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sabzi}
+      POSTGRES_USER: ${POSTGRES_USER:-sabzi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      # Bound to 127.0.0.1 so only this PC can reach it, not the local network.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      # A named volume keeps the data when the container is removed or recreated.
+      - warehouse-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  warehouse-data:

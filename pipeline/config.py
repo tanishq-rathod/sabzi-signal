@@ -56,20 +56,44 @@ STATES = [
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = REPO_ROOT / "data" / "raw"
+SQL_DIR = REPO_ROOT / "sql"
+
+
+def setting(name: str, default: str = "") -> str:
+    """A setting from the environment first, else from .env in the repo root.
+
+    Reads .env by hand instead of adding python-dotenv for a few values.
+    """
+    if os.environ.get(name):
+        return os.environ[name]
+    env_file = REPO_ROOT / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key.strip() == name:
+                return value.strip().strip("'\"")
+    return default
 
 
 def api_key() -> str:
-    """DATA_GOV_API_KEY from the environment, or from .env in the repo root.
-
-    Reads .env by hand instead of adding python-dotenv for one value.
-    """
-    key = os.environ.get("DATA_GOV_API_KEY", "")
-    env_file = REPO_ROOT / ".env"
-    if not key and env_file.exists():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            name, sep, value = line.partition("=")
-            if sep and name.strip() == "DATA_GOV_API_KEY":
-                key = value.strip().strip("'\"")
+    key = setting("DATA_GOV_API_KEY")
     if not key or key == "your_key_here":
         raise SystemExit("No API key. Copy .env.example to .env and set DATA_GOV_API_KEY.")
     return key
+
+
+def db_params(dbname: str | None = None) -> dict[str, str]:
+    """Connection settings for the warehouse, or another database on the same server.
+
+    Separate values rather than one URL, so a password with '@' or '/' still works.
+    """
+    password = setting("POSTGRES_PASSWORD")
+    if not password:
+        raise SystemExit("No POSTGRES_PASSWORD. See .env.example.")
+    return {
+        "host": setting("POSTGRES_HOST", "localhost"),
+        "port": setting("POSTGRES_PORT", "5433"),
+        "dbname": dbname or setting("POSTGRES_DB", "sabzi"),
+        "user": setting("POSTGRES_USER", "sabzi"),
+        "password": password,
+    }
