@@ -7,8 +7,8 @@ from data.gov.in.
 The question: when these prices spike, which states and markets move first,
 and how far apart are prices across markets on the same day?
 
-**Status: work in progress.** I'm building it in stages. Stage 0 (checking
-the source APIs) is done.
+**Status: work in progress.** I'm building it in stages. Done so far:
+Stage 0 (checking the source APIs) and Stage 1 (a daily collector).
 
 Planned stack: Python, pandas, PostgreSQL, plain SQL transforms, Airflow 3,
 Docker Compose, pytest, GitHub Actions.
@@ -33,6 +33,34 @@ copy .env.example .env      # then put your key in .env
 ```
 
 It takes about 6 minutes and saves a report to `data/stage0/`.
+
+## Stage 1: collecting the daily feed
+
+The daily API only ever shows the current day, so I started saving it before
+the rest of the pipeline exists. `scripts/collect_today.py` needs only
+`requests`:
+
+```
+.venv\Scripts\python.exe -m scripts.collect_today
+```
+
+It fetches the commodities listed in `pipeline/config.py`, one request each,
+and splits a commodity by state if it has more than 1000 rows. Because of the
+paging problem found in Stage 0, it never pages with offset. It checks that
+each response has exactly `total` unique rows.
+
+Each run is saved to its own folder and never overwrites an older one:
+
+```
+data/raw/source=daily/date=2026-12-21/run=20261221T192912Z/
+    Tomato.json  Onion.json  Potato.json  Green_Chilli.json  Garlic.json
+    manifest.json
+```
+
+The date is the `arrival_date` in the data, not the day the script ran.
+`manifest.json` is written last and records the requests, row counts and any
+problems, so a folder without one is a run that didn't finish. The exit code
+is 0 only if every check passed. One run takes about a minute.
 
 ## Data
 

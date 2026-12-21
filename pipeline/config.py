@@ -1,0 +1,53 @@
+"""Settings for the whole project. Change the commodity list here."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+# Exact names as they appear in the API. The API's commodity filter matches words
+# ("Potato" also returns "Sweet Potato"), so these exact names are applied in our code.
+COMMODITIES = ["Tomato", "Onion", "Potato", "Green Chilli", "Garlic"]
+
+API_BASE_URL = "https://api.data.gov.in/resource/"
+DAILY_RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070"
+HISTORY_RESOURCE_ID = "35985678-0d79-46b4-9ed6-6f13308a1d24"
+
+# The API gave no response to the default "python-requests" User-Agent (docs/incidents/).
+USER_AGENT = "sabzi-signal/0.1 (portfolio data project)"
+TIMEOUT_SECONDS = 30
+PAUSE_SECONDS = 0.5  # gap between calls, to go easy on a free public API
+MAX_ATTEMPTS = 5
+PAGE_SIZE = 1000  # the API's maximum
+
+# State names exactly as the API spells them (seen in Stage 0, Dec 2026). Used to
+# split a request that has more than PAGE_SIZE rows. If a new name appears, the
+# collector's completeness check fails and tells us, so it can be added here.
+STATES = [
+    "Andaman and Nicobar", "Andhra Pradesh", "Assam", "Bihar", "Chandigarh",
+    "Chattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh",
+    "Jammu and Kashmir", "Karnataka", "Keralam", "Madhya Pradesh", "Maharashtra",
+    "Manipur", "NCT of Delhi", "Nagaland", "Odisha", "Pondicherry", "Punjab",
+    "Rajasthan", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh",
+    "Uttarakhand", "West Bengal",
+]
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+RAW_DIR = REPO_ROOT / "data" / "raw"
+
+
+def api_key() -> str:
+    """DATA_GOV_API_KEY from the environment, or from .env in the repo root.
+
+    Reads .env by hand instead of adding python-dotenv for one value.
+    """
+    key = os.environ.get("DATA_GOV_API_KEY", "")
+    env_file = REPO_ROOT / ".env"
+    if not key and env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            name, sep, value = line.partition("=")
+            if sep and name.strip() == "DATA_GOV_API_KEY":
+                key = value.strip().strip("'\"")
+    if not key or key == "your_key_here":
+        raise SystemExit("No API key. Copy .env.example to .env and set DATA_GOV_API_KEY.")
+    return key
