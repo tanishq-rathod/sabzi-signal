@@ -17,7 +17,7 @@ purpose (see [docs/decisions.md](docs/decisions.md)).
 - [x] 1. Daily collector (runs twice a day with Windows Task Scheduler for now)
 - [x] 2a. Shared API client with tests
 - [x] 2b. Raw tables in PostgreSQL and a loader
-- [ ] 3. Cleaning into a staging table (cleaning code and tests done; the table waits for 2b)
+- [x] 3. Cleaning into a staging table
 - [ ] 4. Core tables: one fact table, three dimensions
 - [ ] 5. Data quality checks and a run log
 - [ ] 6. Airflow DAG for the daily load
@@ -90,6 +90,25 @@ that isn't in the database yet. Each record is stored as JSON in
 `raw.api_records`, exactly as the API sent it, and each run's manifest goes in
 `raw.runs`. A run is loaded in one transaction and only if its record count
 matches the manifest. Running it again loads nothing new.
+
+## Stage 3: cleaning into staging
+
+```
+.venv\Scripts\python.exe -m scripts.build_staging
+```
+
+For each date, staging is built from the newest complete run for that date.
+Cleaning (`pipeline/transform/clean.py`) standardises column and state names,
+parses dates and prices, keeps only the five commodities, and puts every input
+row in one bucket: out of scope, duplicate, rejected (with a reason, kept in
+`staging.rejected_rows`) or clean (`staging.prices`). The counts go into
+`staging.builds` and always add up to the input. A date is rebuilt by
+delete-then-insert in one transaction, and only when a newer complete run
+exists.
+
+The first build turned up some impossible prices (Rs 0.01 per quintal, and
+prices that look like they were entered per kg). See
+[docs/incidents/](docs/incidents/).
 
 ## Tests
 

@@ -48,6 +48,26 @@ being written, or crashed) are skipped and reported. Bulk inserts use COPY.
 Faking a database would test my fake, not the SQL. The loader tests create a
 throwaway `sabzi_test` database on the local server and drop it afterwards.
 
+## Staging uses the newest complete run for each date
+The collector runs more than once a day. For each date, staging is built from
+the newest run whose checks all passed, because it has the latest prices.
+Incomplete and failed runs are never used. A date is rebuilt by deleting its
+staging rows and inserting the new ones in one transaction, so reruns never
+duplicate rows, and a failure leaves the previous version in place. Only dates
+with a newer complete run are rebuilt.
+
+## Staging doesn't fix implausible prices
+Some rows are well formed but clearly wrong (Rs 0.01 per quintal). Staging
+keeps them as they are. Deciding that a price is implausible is a quality
+check (Stage 5), not a formatting step, and "correcting" prices would hide the
+problem.
+
+## Duplicates are judged after state names are mapped
+"Kerala" and "Keralam" for the same market and day are one report. Mapping
+state names before checking duplicates, and comparing parsed prices ("1000"
+and 1000 are equal), stops these from being counted as conflicts or reaching
+staging twice.
+
 ## Conflicting prices: reject both rows
 Sometimes a market reports two different prices for the same commodity,
 variety, grade and day. I can't tell which one is right, so cleaning rejects
@@ -57,7 +77,8 @@ instead of guessing. On 18 Dec 2026 this was 50 of about 2,700 history rows
 
 ## Every row is accounted for
 Cleaning puts each input row in exactly one bucket: out of scope (another
-commodity the API filter matched), exact duplicate, rejected (with a reason),
+commodity the API filter matched), duplicate (same key and same prices),
+rejected (with a reason),
 or clean. The four always add up to the input, which is what the
 reconciliation check will use.
 
