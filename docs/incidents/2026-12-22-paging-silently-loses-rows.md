@@ -1,41 +1,39 @@
-# 2026-12-22: paging through the API silently loses rows
+# Paging through the API loses rows (2026-12-22)
 
 ## What happened
-A full scan of the daily feed (offset 0, 1000, 2000, … up to the reported
-total of 17,927) returned 17,927 rows, but only 16,927 were unique. 1,000 rows
-came back twice, so 1,000 real rows were never returned. The row count matched
-the API's `total`, so a simple "did we get everything?" check would have passed.
+I downloaded the full daily feed in pages of 1000 (offset 0, 1000, 2000, ...).
+I got 17,927 rows, which matches the `total` the API reports. But only 16,927
+of them were unique. 1000 rows came twice, so 1000 other rows never came at
+all. A simple "row count = total" check would not have caught this.
 
-## How it was found
-The Stage 0 profile counted duplicate natural keys and found exactly 1,000: a
-suspiciously round number. Further checks:
+## How I found it
+The profile in `check_apis.py` counts duplicate natural keys. It showed exactly
+1000. That looked too round to be real duplicates, so I compared a few ways of
+fetching the same day:
 
-| Test | Rows returned | Unique |
+| Request | Rows | Unique |
 |---|---|---|
 | Full scan, no sort (run 1) | 17,927 | 16,927 |
 | Full scan, no sort (run 2) | 17,927 | 16,927 |
-| Full scan, `sort[state.keyword]=asc` | 17,927 | 17,512 |
-| `filters[commodity]=Tomato` (583 rows, one page) | 583 | 583 |
-| `filters[commodity]=Green Chilli` (1,541 rows, two pages) | 1,541 | 1,541 |
+| Full scan sorted by `state.keyword` | 17,927 | 17,512 |
+| Only `commodity=Tomato` (one page) | 583 | 583 |
+| Only `commodity=Green Chilli` (two pages) | 1,541 | 1,541 |
 
-The copies are spread across pages 1–3, not one repeated page. The full scan
-had 578 Tomato rows; the Tomato-only request had 583. The history API showed
-the same pattern: 3,897 exact copies in a 21,890-row day.
+The repeated rows were spread over pages 1 to 3, not one whole page repeated.
+The Tomato-only request returned 583 Tomato rows; the full scan had only 578.
 
-## Root cause
-The API is Elasticsearch underneath (its error messages say so). Offset paging
-without a unique, stable sort order lets rows move between pages from one
-request to the next. Sorting by `state.keyword` (the only sortable field)
-narrows this down but doesn't fix it, because rows within a state still have
-no fixed order.
+## Cause (most likely)
+The API's error messages show it runs on Elasticsearch. Offset paging on a
+search index without a unique sort order isn't guaranteed to be stable, so
+rows can move between pages from one request to the next. Sorting by
+`state.keyword` (the only sort the daily API accepts) reduced the loss but
+didn't remove it, because rows in the same state can still move.
+
+The history API had 3,897 exact copies in one full day (21,890 rows). It's
+probably the same cause, but I haven't confirmed it.
 
 ## Fix
-- Never page through large results. Split each request (by commodity, then by
-  state if needed) until it fits in one page of at most 1,000 rows.
-- After every request, check that the unique rows received equal the API's
-  `total`. If not, fail loudly; never pass silently.
-- Exact duplicate rows are dropped in staging. Their count is recorded in the
-  ops tables, not hidden.
-
-## Lesson
-"Row count matches the source's total" isn't enough. Check uniqueness too.
+- Don't page through big results. Split requests by commodity, then by state
+  if needed, so each one fits in a single page (1000 rows or fewer).
+- After each request, check that unique rows = `total`, and fail if not.
+- Staging drops exact copies, and the count goes into the ops tables.

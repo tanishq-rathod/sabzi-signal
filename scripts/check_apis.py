@@ -27,8 +27,8 @@ COMMODITIES = ["Tomato", "Onion", "Potato", "Green Chilli", "Garlic"]
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "data" / "stage0"
 TIMEOUT_SECONDS = 30
-# The API never answers requests sent with the default "python-requests/x.y" User-Agent
-# (found in Stage 0, see docs/incidents/), so we always send our own descriptive one.
+# Requests with the default "python-requests/x.y" User-Agent got no response in testing
+# (see docs/incidents/), so we send our own.
 HEADERS = {"User-Agent": "mandi-price-pipeline/0.1 (portfolio data project)"}
 PAUSE_SECONDS = 0.5  # politeness gap between calls
 MAX_ATTEMPTS = 5
@@ -164,9 +164,10 @@ def fetch_all(resource_id: str, key: str, page_size: int, **filters: str) -> lis
 
 def profile_day(records: list[dict], prefix: str) -> None:
     """Facts about one day of records that later cleaning and quality checks depend on."""
-    key_cols = ["arrival_date", "state", "district", "market", "commodity", "variety", "grade"]
     if prefix == "history":
-        key_cols = [c.title() if c != "arrival_date" else "Arrival_Date" for c in key_cols]
+        key_cols = ["Arrival_Date", "State", "District", "Market", "Commodity", "Variety", "Grade"]
+    else:
+        key_cols = ["arrival_date", "state", "district", "market", "commodity", "variety", "grade"]
     say(f"rows fetched: {len(records)}")
     say(f"arrival_date values: {dict(Counter(r.get(key_cols[0]) for r in records))}")
     states = sorted({str(r.get(key_cols[1])) for r in records})
@@ -203,8 +204,8 @@ def profile_day(records: list[dict], prefix: str) -> None:
     exact = Counter(json.dumps(r, sort_keys=True) for r in records)
     prices_by_key: dict[tuple, set] = {}
     for r in records:
-        key = tuple(r.get(c) for c in key_cols)
-        prices_by_key.setdefault(key, set()).add(tuple(r.get(price[k]) for k in price))
+        natural_key = tuple(r.get(c) for c in key_cols)
+        prices_by_key.setdefault(natural_key, set()).add(tuple(r.get(price[k]) for k in price))
     conflicts = sum(1 for p in prices_by_key.values() if len(p) > 1)
     say(f"unique rows: {len(exact)} (exact copies: {len(records) - len(exact)})")
     say(f"natural keys with conflicting prices: {conflicts}")
@@ -216,11 +217,11 @@ def check_daily(key: str) -> tuple[str | None, int]:
     describe_metadata(body)
     show_samples(body.get("records", []))
 
-    section("2. DAILY API: rows per call, and our commodities by exact name")
+    section("2. DAILY API: rows per call, and rows per commodity filter")
     cap = detect_page_cap(DAILY_ID, key)
     for name in COMMODITIES:
         say(f"  filters[commodity]={name!r:<16} total={total_for(DAILY_ID, key, commodity=name)}")
-    say("  (0 means the name in the feed is spelled differently - see section 3)")
+    say("  (the filter matches words, so these include e.g. Sweet Potato - compare section 3)")
 
     section("3. DAILY API: full scan of today's feed")
     feed_date = (body.get("records") or [{}])[0].get("arrival_date")

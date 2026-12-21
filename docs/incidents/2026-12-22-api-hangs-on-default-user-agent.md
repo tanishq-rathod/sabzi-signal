@@ -1,39 +1,32 @@
-# 2026-12-22: data.gov.in API never answers Python's default User-Agent
+# API hangs on Python's default User-Agent (2026-12-22)
 
 ## What happened
-The first run of `scripts/check_apis.py` failed on its very first request: four
-attempts, each a 60-second read timeout, so the script spent about 4 minutes
-before giving up. A `curl` call to the same URL a few minutes earlier had
-answered in under a second.
+The first run of `scripts/check_apis.py` got no response at all. It timed out
+4 times (60 s each) and gave up after about 4 minutes. A `curl` call to the
+same URL a few minutes earlier had come back in under a second.
 
-## How it was found
-Same URL, same key, sent three ways:
+## How I found it
+Same URL, same key (the public sample key), sent different ways:
 
-| Client / User-Agent                                   | Result                  |
-|-------------------------------------------------------|-------------------------|
-| `curl`                                                | answer in 0.6 s         |
-| Python `requests`, default `python-requests/2.32.5`   | no answer, timeout      |
-| Python `requests`, `curl/8.0`                         | HTTP 200 in 0.8 s       |
-| Python `requests`, `mandi-price-pipeline/0.1 (...)`   | HTTP 200 in 0.9 s       |
+- `curl`: response in 0.6 s (HTTP 429, because the shared sample key was rate
+  limited, but the server did reply)
+- `requests` with its default User-Agent `python-requests/2.32.5`: no
+  response, timed out (tried with 40 s and 25 s timeouts)
+- `requests` with User-Agent `curl/8.0`: HTTP 200 in 0.8 s
+- `requests` with User-Agent `mandi-price-pipeline/0.1 (portfolio data project)`:
+  HTTP 200 in 0.9 s
 
-The only difference between the failing and working Python calls is the
-User-Agent header.
+Only the User-Agent changed between the calls that failed and the ones that
+worked.
 
-## Root cause
-The server (or a firewall in front of it) silently drops requests whose
-User-Agent starts with `python-requests`. It doesn't send an error back; it
-just never replies, so the client waits until its timeout. We can't see the
-server's configuration, so this is inferred from the test above, not confirmed
-by the publisher.
+## Cause (best guess)
+Something in front of the API, probably a firewall or bot filter, drops
+requests that say `python-requests` without sending back an error. I can't see
+their setup, so this is based only on the test above.
 
 ## Fix
-- Every request sends a descriptive User-Agent naming the project. It's honest
-  (we don't pretend to be curl or a browser) and it works.
-- Timeout lowered from 60 s to 30 s: a normal answer takes about 1 s, so a long
-  timeout only delays finding a failure.
-- The shared API client (Stage 2) must set this header, and a unit test will
-  check that it does, so this can't come back quietly.
-
-## Lesson
-A timeout isn't always a slow server. When one tool works and another doesn't,
-compare the requests header by header.
+- Send a User-Agent with the project name. I didn't want to pretend to be curl
+  or a browser.
+- Timeout reduced from 60 s to 30 s. Normal responses take about 1 s, so 60 s
+  just made the problem slower to notice.
+- The API client in Stage 2 will set the same header, with a test for it.
