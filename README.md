@@ -16,7 +16,7 @@ purpose (see [docs/decisions.md](docs/decisions.md)).
 - [x] 0. Check what the two APIs really return
 - [x] 1. Daily collector (runs twice a day with Windows Task Scheduler for now)
 - [x] 2a. Shared API client with tests
-- [ ] 2b. Raw tables in PostgreSQL and a loader
+- [x] 2b. Raw tables in PostgreSQL and a loader
 - [ ] 3. Cleaning into a staging table (cleaning code and tests done; the table waits for 2b)
 - [ ] 4. Core tables: one fact table, three dimensions
 - [ ] 5. Data quality checks and a run log
@@ -75,11 +75,29 @@ The date is the `arrival_date` in the data, not the day the script ran.
 problems, so a folder without one is a run that didn't finish. The exit code
 is 0 only if every check passed. One run takes about a minute.
 
+## Stage 2b: loading into PostgreSQL
+
+PostgreSQL runs in Docker (`docker-compose.yml`), on port 5433 and reachable
+only from this PC. Settings are in `.env`.
+
+```
+docker compose up -d
+.venv\Scripts\python.exe -m scripts.load_raw
+```
+
+`load_raw` creates the tables if needed (`sql/ddl/`) and loads every run folder
+that isn't in the database yet. Each record is stored as JSON in
+`raw.api_records`, exactly as the API sent it, and each run's manifest goes in
+`raw.runs`. A run is loaded in one transaction and only if its record count
+matches the manifest. Running it again loads nothing new.
+
 ## Tests
 
 The API client (`pipeline/extract/datagov_client.py`) is tested without calling
 the real API: a fake session returns responses saved from real calls
-(`tests/fixtures/`), including broken ones.
+(`tests/fixtures/`), including broken ones. The loader tests use a real
+PostgreSQL: they create a throwaway `sabzi_test` database and are skipped if
+PostgreSQL isn't running.
 
 ```
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt

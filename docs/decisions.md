@@ -31,6 +31,23 @@ changes during the day, I keep both versions, and later steps can always be
 rebuilt from raw. `manifest.json` is written last, so a folder without one is a
 run that didn't finish.
 
+## Raw records are stored as JSON
+`raw.api_records` keeps each record as `jsonb`, exactly as the API sent it,
+instead of typed columns. If the API adds, renames or garbles a column, loading
+still works and only the cleaning step has to change. The cost is space: about
+470 bytes per row, so roughly 1–1.5 GB for two years of history.
+
+## Loading is all-or-nothing per run, and safe to repeat
+Each run folder is loaded in one transaction: the `raw.runs` row and all its
+records, or nothing. The record count must match the run's manifest, or the
+whole run is rolled back. Runs already in `raw.runs` are skipped, so running
+the loader twice never creates duplicates. Folders without a manifest (still
+being written, or crashed) are skipped and reported. Bulk inserts use COPY.
+
+## Database tests use a real PostgreSQL
+Faking a database would test my fake, not the SQL. The loader tests create a
+throwaway `sabzi_test` database on the local server and drop it afterwards.
+
 ## Conflicting prices: reject both rows
 Sometimes a market reports two different prices for the same commodity,
 variety, grade and day. I can't tell which one is right, so cleaning rejects
