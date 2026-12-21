@@ -20,7 +20,6 @@ import pandas as pd
 
 from pipeline import config
 
-MAPPINGS_DIR = Path(__file__).parent / "mappings"
 TEXT_COLUMNS = ["state", "district", "market", "commodity", "variety", "grade"]
 PRICE_COLUMNS = ["min_price", "max_price", "modal_price"]
 NATURAL_KEY = ["arrival_date", *TEXT_COLUMNS]
@@ -43,7 +42,7 @@ def normalise_column_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name).strip("_")
 
 
-def load_state_mapping(path: Path = MAPPINGS_DIR / "states.csv") -> dict[str, str]:
+def load_state_mapping(path: Path = config.STATE_MAPPING_FILE) -> dict[str, str]:
     """Raw state spelling -> the name we use, e.g. 'Keralam' -> 'Kerala'."""
     with path.open(encoding="utf-8", newline="") as f:
         return {row["raw_name"]: row["standard_name"] for row in csv.DictReader(f)}

@@ -14,22 +14,13 @@ from datetime import timedelta
 import pendulum
 from airflow.sdk import dag, get_current_context, task
 
+from pipeline.ops.run_log import airflow_failure_callback
+
 JOB = "daily_ingest"
 
 
 def _run_id() -> str:
     return get_current_context()["run_id"]
-
-
-def record_failure(context) -> None:
-    """Task failure callback: note which step failed, and why, in ops.pipeline_runs."""
-    from pipeline.load.postgres import connect
-    from pipeline.ops.run_log import mark_failed
-
-    with connect() as conn:
-        mark_failed(
-            conn, context["run_id"], context["ti"].task_id, str(context.get("exception"))[:500]
-        )
 
 
 @dag(
@@ -44,7 +35,7 @@ def record_failure(context) -> None:
         "retry_delay": timedelta(minutes=2),
         "retry_exponential_backoff": True,
         "max_retry_delay": timedelta(minutes=20),
-        "on_failure_callback": record_failure,
+        "on_failure_callback": airflow_failure_callback,
     },
     tags=["sabzi-signal"],
 )

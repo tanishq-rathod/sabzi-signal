@@ -103,6 +103,16 @@ def mark_failed(conn: psycopg.Connection, run_id: str, step: str, error: str) ->
     conn.execute("update ops.pipeline_runs set status = 'failed' where run_id = %s", (run_id,))
 
 
+def airflow_failure_callback(context) -> None:
+    """Airflow task failure callback: note which task failed, and why, in ops."""
+    from pipeline.load.postgres import connect
+
+    with connect() as conn:
+        mark_failed(
+            conn, context["run_id"], context["ti"].task_id, str(context.get("exception"))[:500]
+        )
+
+
 @contextmanager
 def logged_run(conn: psycopg.Connection, job: str, run_id: str | None = None) -> Iterator[RunStats]:
     """Wrap a pipeline run: 'running' at the start, then 'success' or 'failed' at the end.

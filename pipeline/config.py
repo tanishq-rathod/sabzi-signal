@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import os
 from pathlib import Path
 
@@ -33,43 +34,23 @@ PAUSE_SECONDS = 0.5  # gap between calls, to go easy on a free public API
 MAX_ATTEMPTS = 5
 PAGE_SIZE = 1000  # the API's maximum
 
-# State names exactly as the API spells them (seen in Stage 0, Dec 2026). Used to
-# split a request that has more than PAGE_SIZE rows. If a new name appears, the
-# collector's completeness check fails and tells us, so it can be added here.
-STATES = [
-    "Andaman and Nicobar",
-    "Andhra Pradesh",
-    "Assam",
-    "Bihar",
-    "Chandigarh",
-    "Chattisgarh",
-    "Goa",
-    "Gujarat",
-    "Haryana",
-    "Himachal Pradesh",
-    "Jammu and Kashmir",
-    "Karnataka",
-    "Keralam",
-    "Madhya Pradesh",
-    "Maharashtra",
-    "Manipur",
-    "NCT of Delhi",
-    "Nagaland",
-    "Odisha",
-    "Pondicherry",
-    "Punjab",
-    "Rajasthan",
-    "Tamil Nadu",
-    "Telangana",
-    "Tripura",
-    "Uttar Pradesh",
-    "Uttarakhand",
-    "West Bengal",
-]
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RAW_DIR = REPO_ROOT / "data" / "raw"
 SQL_DIR = REPO_ROOT / "sql"
+# Every state spelling seen in the data, mapped to one standard name.
+STATE_MAPPING_FILE = REPO_ROOT / "pipeline" / "transform" / "mappings" / "states.csv"
+
+
+def known_state_names() -> list[str]:
+    """Every raw state spelling in the mapping file, e.g. both 'Kerala' and 'Keralam'.
+
+    Used to split big API requests by state. The names change over time (the history
+    API said 'Kerala' in 2024 and 'Keralam' in 2026), so splitting by today's names
+    alone would miss rows. One list serves both mapping and splitting; a new spelling
+    makes the collector's completeness check fail until it's added to the file.
+    """
+    with STATE_MAPPING_FILE.open(encoding="utf-8", newline="") as f:
+        return [row["raw_name"] for row in csv.DictReader(f)]
 
 
 def setting(name: str, default: str = "") -> str:
