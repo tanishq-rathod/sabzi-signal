@@ -1,7 +1,9 @@
 """Data quality checks on one (source, date) of staging.prices.
 
-Critical checks find rows that can't be right; if any fails, that date is not
-loaded into core. Warnings are recorded and the run carries on.
+Bad single rows are already rejected by cleaning (and kept in staging.rejected_rows).
+Critical checks look for problems with the whole day: too many rejected rows, or a
+bad row that got past cleaning (which would mean a bug). If any critical check fails,
+that date is not loaded into core. Warnings are recorded and the run carries on.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from dataclasses import dataclass
 import psycopg
 
 from pipeline import config
+from pipeline.load.locks import lock_date
 
 DAY_FILTER = "source = %(source)s and arrival_date = %(day)s"
 
@@ -98,6 +101,19 @@ def _row_count_vs_usual(conn: psycopg.Connection, params: dict) -> CheckResult:
     return CheckResult("row_count_vs_usual", "warning", ok, 0 if ok else today, details)
 
 
+def _rejected_share(conn: psycopg.Connection, params: dict) -> CheckResult:
+    """Critical if cleaning rejected too many of the day's in-scope rows."""
+    rejected, in_scope = conn.execute(
+        """select rejected, input - out_of_scope from staging.builds
+           where source = %(source)s and arrival_date = %(day)s""",
+        params,
+    ).fetchone()
+    share = rejected / in_scope if in_scope else 0.0
+    ok = share <= config.MAX_REJECTED_SHARE
+    details = f"{rejected} of {in_scope} rows rejected ({share:.1%})"
+    return CheckResult("rejected_share_below_limit", "critical", ok, 0 if ok else rejected, details)
+
+
 def run_checks(
     conn: psycopg.Connection, source: str, day: dt.date, run_id: str
 ) -> list[CheckResult]:
@@ -105,9 +121,11 @@ def run_checks(
     params = {"source": source, "day": day}
     results = []
     with conn.transaction():
+        lock_date(conn, "checks", source, day)
         for name, sql in CRITICAL_CHECKS.items():
             failed = conn.execute(sql, params).fetchone()[0]
             results.append(CheckResult(name, "critical", failed == 0, failed))
+        results.append(_rejected_share(conn, params))
         conn.execute(f"delete from ops.flagged_rows where {DAY_FILTER}", params)
         results.append(_plausible_price(conn, params))
         results.append(_row_count_vs_usual(conn, params))

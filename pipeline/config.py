@@ -20,6 +20,9 @@ PLAUSIBLE_RS_PER_KG = {
     "Green Chilli": (2, 400),
     "Garlic": (5, 800),
 }
+# Block a day if cleaning rejected more than this share of its in-scope rows:
+# a few bad rows are normal, a lot means something is wrong with the whole batch.
+MAX_REJECTED_SHARE = 0.05
 # Warn if a day's row count is this far from the same weekday in recent weeks.
 ROW_COUNT_TOLERANCE = 0.4
 

@@ -40,14 +40,19 @@ def test_real_records_pass_every_check(db, make_run):
 
 
 @pytest.mark.parametrize(
-    "changes, check",
+    "bad_prices, check",
     [
-        ({"min_price": 500, "modal_price": 400, "max_price": 600}, "min_le_modal_le_max"),
-        ({"min_price": 0, "modal_price": 0, "max_price": 0}, "prices_positive"),
+        ("min_price = 500, modal_price = 400, max_price = 600", "min_le_modal_le_max"),
+        ("min_price = 0, modal_price = 0, max_price = 0", "prices_positive"),
     ],
 )
-def test_critical_checks_catch_bad_rows(db, make_run, changes, check):
-    staged(db, make_run, edit_first(**changes))
+def test_critical_checks_catch_a_bad_row_that_got_past_cleaning(db, make_run, bad_prices, check):
+    # Cleaning rejects such rows, so plant one in staging directly, as a cleaning bug would.
+    staged(db, make_run)
+    db.execute(
+        f"update staging.prices set {bad_prices}"
+        " where ctid = (select min(ctid) from staging.prices)"
+    )
     result = results_by_name(run_checks(db, "daily_api", DAY, "test"))[check]
     assert (result.severity, result.passed, result.failed_rows) == ("critical", False, 1)
 
@@ -83,12 +88,28 @@ def test_row_count_compared_with_the_same_weekday(db, make_run):
     assert "vs usual 100 (-97%)" in result.details
 
 
-def test_pipeline_blocks_a_date_with_a_critical_failure(db, make_run, tmp_path):
-    make_run("R1", edit_first(min_price=500, modal_price=400, max_price=600))
+def test_one_bad_row_is_quarantined_and_the_day_still_loads(db, make_run, tmp_path):
+    good = fixture_records()[0]
+    rows = [{**good, "market": f"Market {i}"} for i in range(25)]  # 25 good rows
+    rows.append({**good, "market": "Odd", "min_price": 500, "modal_price": 400, "max_price": 600})
+    make_run("R1", rows)
+    with logged_run(db, "test") as stats:
+        run_pipeline(db, stats, tmp_path)
+    # 1 of 26 rows (3.8%) is under the 5% limit: the bad row is rejected, the rest load.
+    assert "blocked_dates" not in stats.details
+    assert db.execute("select count(*) from core.fact_daily_price").fetchone()[0] == 25
+    reason = db.execute("select reject_reason from staging.rejected_rows").fetchone()[0]
+    assert reason == "min/modal/max out of order"
+
+
+def test_a_mostly_bad_day_is_blocked(db, make_run, tmp_path):
+    a, b, c = fixture_records()
+    bad = {"min_price": 500, "modal_price": 400, "max_price": 600}
+    make_run("R1", [a, {**b, **bad}, {**c, **bad}])
     with logged_run(db, "test") as stats:
         run_pipeline(db, stats, tmp_path)
     assert db.execute("select count(*) from core.fact_daily_price").fetchone()[0] == 0
-    assert "min_le_modal_le_max" in stats.details["blocked_dates"][0]
+    assert "rejected_share_below_limit" in stats.details["blocked_dates"][0]
     status = db.execute("select status from ops.pipeline_runs").fetchone()[0]
     assert status == "failed"
 

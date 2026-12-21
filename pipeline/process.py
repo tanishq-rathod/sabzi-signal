@@ -35,8 +35,13 @@ def load_raw_step(
         stats.details["unfinished_runs"] = loaded.unfinished
 
 
-def staging_step(conn: psycopg.Connection, stats: RunStats) -> None:
-    """Rebuild staging for every date that has a newer complete run."""
+def staging_step(conn: psycopg.Connection, stats: RunStats, rebuild: bool = False) -> None:
+    """Rebuild staging for every date that has a newer complete run.
+
+    rebuild=True rebuilds every date from raw, e.g. after a change to the cleaning.
+    """
+    if rebuild:
+        conn.execute("delete from staging.builds")
     for source in SOURCES:
         for counts in build_changed_dates(conn, source).values():
             stats.rows_rejected += counts["rejected"]
@@ -47,8 +52,8 @@ def staging_step(conn: psycopg.Connection, stats: RunStats) -> None:
 def dates_needing_core(conn: psycopg.Connection, source: str) -> list[dt.date]:
     """Dates whose current staging build isn't in core yet.
 
-    That's new builds, plus dates a critical check blocked last time, so they get
-    checked again (and loaded once the problem is fixed).
+    That's new builds (including a rebuild of the same run, e.g. after a cleaning
+    fix), plus dates a critical check blocked last time, so they get checked again.
     """
     rows = conn.execute(
         """
@@ -59,7 +64,8 @@ def dates_needing_core(conn: psycopg.Connection, source: str) -> list[dt.date]:
               select 1 from core.fact_daily_price f
               where f.source = b.source
                 and f.date_id = to_char(b.arrival_date, 'YYYYMMDD')::integer
-                and f.run_id = b.run_id)
+                and f.run_id = b.run_id
+                and f.loaded_at >= b.built_at)
         order by 1
         """,
         (source,),
@@ -107,10 +113,15 @@ def reconcile_step(conn: psycopg.Connection, stats: RunStats) -> None:
         stats.details.setdefault("recon_failures", []).extend(failed)
 
 
-def run_pipeline(conn: psycopg.Connection, stats: RunStats, raw_dir: Path = config.RAW_DIR) -> None:
+def run_pipeline(
+    conn: psycopg.Connection,
+    stats: RunStats,
+    raw_dir: Path = config.RAW_DIR,
+    rebuild: bool = False,
+) -> None:
     """All steps in order, for scripts and tests."""
     load_raw_step(conn, stats, raw_dir)
-    staging_step(conn, stats)
+    staging_step(conn, stats, rebuild)
     core_step(conn, stats, checks_step(conn, stats))
     marts_step(conn, stats)
     reconcile_step(conn, stats)

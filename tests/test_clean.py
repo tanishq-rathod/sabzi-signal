@@ -90,7 +90,10 @@ def test_exact_copies_are_dropped_and_counted():
 
 
 def test_same_key_with_different_prices_rejects_both():
-    rows = [row(modal_price=1000, max_price=1500), row(modal_price=1200, max_price=1500)]
+    rows = [
+        row(min_price=500, modal_price=1000, max_price=1500),
+        row(min_price=500, modal_price=1200, max_price=1500),
+    ]
     result = clean(rows)
     assert result.counts["clean"] == 0
     assert result.counts["rejected"] == 2
@@ -105,6 +108,8 @@ def test_same_key_with_different_prices_rejects_both():
         ({"market": "  "}, "missing required field"),
         ({"arrival_date": "2026-12-21"}, "arrival_date is not dd/mm/yyyy"),
         ({"arrival_date": "31/02/2026"}, "arrival_date is not dd/mm/yyyy"),
+        ({"max_price": 0}, "price is zero or negative"),
+        ({"min_price": 5000, "modal_price": 4000, "max_price": 6000}, "min/modal/max out of order"),
     ],
 )
 def test_unusable_rows_are_rejected_with_a_reason(change, reason):
@@ -164,6 +169,7 @@ def test_two_spellings_of_one_state_are_one_key():
 
 
 def test_price_as_text_and_as_number_is_the_same_price():
-    result = clean([row(modal_price=1000), row(modal_price="1000")])
+    prices = {"min_price": 500, "max_price": 1500}
+    result = clean([row(modal_price=1000, **prices), row(modal_price="1000", **prices)])
     assert result.counts["clean"] == 1
     assert result.counts["duplicates"] == 1

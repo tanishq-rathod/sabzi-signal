@@ -78,12 +78,17 @@ is readable and sorts correctly. The fact table has indexes on
 primary key already starts with the date. Facts for a source and date are
 replaced with delete-then-insert, like staging.
 
-## Quality checks: critical blocks a date, warnings don't
-Critical checks find rows that can't be right (zero prices, modal outside
-min..max, future dates). One failure keeps that whole date out of core; it's
-checked again on every run, so it loads once the cause is fixed. Warnings find
-rows that are probably wrong but possible (a price outside a wide range, an
-unusual row count); they're recorded and the run continues.
+## Quality checks: bad rows are quarantined, bad days are blocked
+A few bad rows are normal in this data (about 2 a day in the history: a zero
+price, or min > modal). Cleaning rejects those rows with a reason and keeps
+them in `staging.rejected_rows`. A day is blocked from core only when the
+problem is with the whole day: more than 5% of its rows rejected, a date in the
+future, or a bad row that somehow got past cleaning (the row-level critical
+checks are a safety net that should always pass). A blocked day is checked
+again on every run. Warnings (a price outside a wide range, an unusual row
+count) are recorded and the run carries on. My first version blocked a day for
+any single bad row, which kept almost all the history out; see
+`incidents/2026-12-22-strict-checks-blocked-history.md`.
 - No separate "no duplicate keys" check: the staging primary key already makes
   duplicates impossible.
 - The row-count check compares with the same weekday in the last 4 weeks, not a
@@ -91,6 +96,12 @@ unusual row count); they're recorded and the run continues.
 - "Today" is taken in Indian time, because the database clock runs in UTC and
   the data is dated in IST. Between midnight and 5:30 am IST the UTC date is
   still yesterday.
+
+## Locks: two runs never rewrite the same date at once
+Delete-then-insert is safe to repeat, but not safe to run twice at the same
+time. Each transaction that rewrites a date takes a PostgreSQL advisory lock for
+that layer, source and date, so a second run waits for the first. See
+`incidents/2026-12-22-concurrent-runs-same-date.md`.
 
 ## Airflow with the LocalExecutor
 Airflow's official compose file uses the CeleryExecutor (Redis plus worker

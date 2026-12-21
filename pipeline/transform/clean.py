@@ -89,6 +89,11 @@ def clean_records(
     # Prices arrive as int, float or text ("2862") depending on the source and year.
     prices = df[PRICE_COLUMNS].apply(pd.to_numeric, errors="coerce")
     reject(prices.isna().any(axis=1), "price is not a number")
+    # Real rows sometimes have a 0 price or min > modal (about 2 a day in the history
+    # data): reject those rows rather than let them block the whole day.
+    reject((prices <= 0).any(axis=1), "price is zero or negative")
+    in_order = (prices.min_price <= prices.modal_price) & (prices.modal_price <= prices.max_price)
+    reject(~in_order, "min/modal/max out of order")
 
     # Same key and same prices: copies of one report (the API sends some twice).
     # Compared after parsing, so "2862" and 2862 count as the same price.

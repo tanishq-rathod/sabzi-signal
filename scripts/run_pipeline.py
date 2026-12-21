@@ -2,6 +2,7 @@
 
 Needs `docker compose up -d`. Safe to run any time; it only processes what's new.
     .venv\\Scripts\\python.exe -m scripts.run_pipeline
+    .venv\\Scripts\\python.exe -m scripts.run_pipeline --rebuild   # every date again from raw
 Exit code 1 if a date was blocked by a critical quality check.
 """
 
@@ -19,7 +20,7 @@ def main() -> int:
     with connect() as conn:
         apply_ddl(conn)  # the run log needs its table before the run is recorded
         with logged_run(conn, "local_pipeline") as stats:
-            run_pipeline(conn, stats)
+            run_pipeline(conn, stats, rebuild="--rebuild" in sys.argv)
     print(f"run {stats.run_id}")
     print(
         f"  raw rows loaded: {stats.rows_extracted}, core rows loaded: {stats.rows_loaded},"

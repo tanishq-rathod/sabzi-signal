@@ -14,7 +14,10 @@ from pipeline.process import run_pipeline
 
 def messy_day() -> list[dict]:
     a, b, c = fixture_records()  # 3 real Tomato rows from different markets
-    return [
+    # A normal day has thousands of good rows; 60 more keep the bad ones under the
+    # 5% rejected-rows limit, as on a real day.
+    normal = [{**a, "market": f"Market {i}"} for i in range(60)]
+    return normal + [
         a,
         b,
         c,
@@ -39,12 +42,12 @@ def test_one_messy_day_end_to_end(db, make_run, tmp_path):
         run_pipeline(db, stats, tmp_path)
 
     # raw: exactly what was "collected"
-    assert one(db, "select count(*) from raw.api_records") == (10,)
+    assert one(db, "select count(*) from raw.api_records") == (70,)
 
     # staging: every row in exactly one bucket
     assert one(
         db, "select input, out_of_scope, duplicates, rejected, clean from staging.builds"
-    ) == (10, 1, 1, 3, 5)
+    ) == (70, 1, 1, 3, 65)
     reasons = db.execute(
         "select reject_reason, count(*) from staging.rejected_rows group by 1 order by 1"
     ).fetchall()
@@ -57,8 +60,8 @@ def test_one_messy_day_end_to_end(db, make_run, tmp_path):
     assert one(db, "select commodity from ops.flagged_rows") == ("Onion",)
 
     # core keeps all clean rows (flagged ones too); the marts leave the flagged row out
-    assert one(db, "select count(*) from core.fact_daily_price") == (5,)
-    assert one(db, "select count(*) from marts.v_prices") == (4,)
+    assert one(db, "select count(*) from core.fact_daily_price") == (65,)
+    assert one(db, "select count(*) from marts.v_prices") == (64,)
     assert one(
         db, "select count(*) from marts.weekly_commodity_price where state = 'All India'"
     ) == (2,)
@@ -70,7 +73,7 @@ def test_one_messy_day_end_to_end(db, make_run, tmp_path):
         db, "select status, rows_extracted, rows_loaded, rows_rejected from ops.pipeline_runs"
     ) == (
         "success",
-        10,
-        5,
+        70,
+        65,
         3,
     )
