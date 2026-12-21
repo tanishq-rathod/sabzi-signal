@@ -19,7 +19,7 @@ purpose (see [docs/decisions.md](docs/decisions.md)).
 - [x] 2b. Raw tables in PostgreSQL and a loader
 - [x] 3. Cleaning into a staging table
 - [x] 4. Core tables: one fact table, three dimensions
-- [ ] 5. Data quality checks and a run log
+- [x] 5. Data quality checks and a run log
 - [ ] 6. Airflow DAG for the daily load
 - [ ] 7. Backfill the last 2 years from the history API
 - [ ] 8. Two marts: weekly prices with spikes, and price spread across markets
@@ -82,20 +82,16 @@ only from this PC. Settings are in `.env`.
 
 ```
 docker compose up -d
-.venv\Scripts\python.exe -m scripts.load_raw
+.venv\Scripts\python.exe -m scripts.run_pipeline
 ```
 
-`load_raw` creates the tables if needed (`sql/ddl/`) and loads every run folder
-that isn't in the database yet. Each record is stored as JSON in
+`run_pipeline` creates the tables if needed (`sql/ddl/`) and loads every run
+folder that isn't in the database yet, then runs the later stages below. Each record is stored as JSON in
 `raw.api_records`, exactly as the API sent it, and each run's manifest goes in
 `raw.runs`. A run is loaded in one transaction and only if its record count
 matches the manifest. Running it again loads nothing new.
 
 ## Stage 3: cleaning into staging
-
-```
-.venv\Scripts\python.exe -m scripts.build_staging
-```
 
 For each date, staging is built from the newest complete run for that date.
 Cleaning (`pipeline/transform/clean.py`) standardises column and state names,
@@ -109,6 +105,27 @@ exists.
 The first build turned up some impossible prices (Rs 0.01 per quintal, and
 prices that look like they were entered per kg). See
 [docs/incidents/](docs/incidents/).
+
+## Stages 4 and 5: core tables and quality checks
+
+Staging is loaded into a small star schema: `core.fact_daily_price` with
+`dim_date`, `dim_market` and `dim_commodity`. Before a date goes into core, the
+checks in `pipeline/quality/checks.py` run on its staging rows:
+
+| Check | Severity |
+|---|---|
+| Required text fields not empty | critical |
+| Prices above zero | critical |
+| min <= modal <= max | critical |
+| Date not in the future (Indian time) | critical |
+| Modal price per kg inside a plausible range per commodity | warning |
+| Row count within 40% of the same weekday in the last 4 weeks | warning |
+
+A critical failure keeps that date out of core (it's checked again on the next
+run); warnings are recorded and the run carries on. Results go to
+`ops.dq_results`, rows flagged by the price check to `ops.flagged_rows`, and
+every run to `ops.pipeline_runs`. On the first real data, the price check
+flagged exactly the placeholder and per-kg rows from the incident note.
 
 ## Tests
 

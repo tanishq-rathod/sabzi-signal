@@ -78,6 +78,20 @@ is readable and sorts correctly. The fact table has indexes on
 primary key already starts with the date. Facts for a source and date are
 replaced with delete-then-insert, like staging.
 
+## Quality checks: critical blocks a date, warnings don't
+Critical checks find rows that can't be right (zero prices, modal outside
+min..max, future dates). One failure keeps that whole date out of core; it's
+checked again on every run, so it loads once the cause is fixed. Warnings find
+rows that are probably wrong but possible (a price outside a wide range, an
+unusual row count); they're recorded and the run continues.
+- No separate "no duplicate keys" check: the staging primary key already makes
+  duplicates impossible.
+- The row-count check compares with the same weekday in the last 4 weeks, not a
+  plain 7-day average, because Sundays normally have about half the rows.
+- "Today" is taken in Indian time, because the database clock runs in UTC and
+  the data is dated in IST. Between midnight and 5:30 am IST the UTC date is
+  still yesterday.
+
 ## Conflicting prices: reject both rows
 Sometimes a market reports two different prices for the same commodity,
 variety, grade and day. I can't tell which one is right, so cleaning rejects

@@ -9,6 +9,19 @@ from pathlib import Path
 # ("Potato" also returns "Sweet Potato"), so these exact names are applied in our code.
 COMMODITIES = ["Tomato", "Onion", "Potato", "Green Chilli", "Garlic"]
 
+# Wholesale modal prices (Rs per kg) outside these ranges get a quality warning.
+# Deliberately wide: they catch placeholders and unit mistakes (Rs 0.01, or a
+# per-kg price entered as per-quintal), not genuine price spikes.
+PLAUSIBLE_RS_PER_KG = {
+    "Tomato": (1, 200),
+    "Onion": (1, 200),
+    "Potato": (1, 100),
+    "Green Chilli": (2, 400),
+    "Garlic": (5, 800),
+}
+# Warn if a day's row count is this far from the same weekday in recent weeks.
+ROW_COUNT_TOLERANCE = 0.4
+
 API_BASE_URL = "https://api.data.gov.in/resource/"
 DAILY_RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070"
 HISTORY_RESOURCE_ID = "35985678-0d79-46b4-9ed6-6f13308a1d24"

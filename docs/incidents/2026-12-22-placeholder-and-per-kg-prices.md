@@ -35,6 +35,8 @@ min <= modal <= max holds. Only a plausibility check can catch them.
 ## Fix
 - Staging keeps these rows unchanged. Staging's job is to get the format right,
   and silently deleting or "correcting" prices would hide the problem.
-- Stage 5 adds a warning-level quality check for modal prices outside a
-  plausible range per commodity. Flagged rows are recorded, and the marts
-  exclude them.
+- A warning-level quality check (`modal_price_plausible`, Stage 5) flags modal
+  prices outside a plausible range per commodity (`config.PLAUSIBLE_RS_PER_KG`).
+  On this day it flagged all six rows above, plus the Rs 450/kg green chilli.
+  Flagged rows stay in core and are listed in `ops.flagged_rows`; the marts
+  leave them out.
