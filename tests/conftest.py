@@ -8,6 +8,7 @@ PostgreSQL isn't running.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import psycopg
@@ -28,6 +29,9 @@ def db():
     try:
         admin = connect("postgres")
     except (psycopg.OperationalError, SystemExit):
+        if os.environ.get("CI"):
+            # On CI a skipped database test would look like a pass, so fail instead.
+            pytest.fail("PostgreSQL is not reachable in CI")
         pytest.skip("PostgreSQL is not running (start it with: docker compose up -d)")
     with admin:
         admin.execute(f"drop database if exists {TEST_DB} with (force)")
