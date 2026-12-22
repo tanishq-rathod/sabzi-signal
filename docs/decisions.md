@@ -78,6 +78,24 @@ is readable and sorts correctly. The fact table has indexes on
 primary key already starts with the date. Facts for a source and date are
 replaced with delete-then-insert, like staging.
 
+## Index timings: an index helps selective queries only
+Measured with `scripts/measure_indexes.py` on 2,079,493 fact rows (22 Dec
+2026): EXPLAIN ANALYZE, median of 5 runs, each index dropped inside a
+transaction that's rolled back.
+
+| Query | Without index | With index | Speed-up |
+|---|---|---|---|
+| One commodity, one year (about 12% of rows) | 261.0 ms | 317.9 ms | 0.8x (slower) |
+| One commodity, one month (about 1% of rows) | 16.8 ms | 8.5 ms | 2.0x |
+| One market, all dates | 72.8 ms | 1.1 ms | 69.1x |
+
+The market index is a clear win. The commodity-and-date index helps narrow
+queries (a month) but makes the year-long query slower: reading 12% of the
+table through an index costs more than one straight pass, and Postgres still
+chose the index. I kept both indexes, because the queries people run against
+this data (one market, one commodity over a few weeks) are the selective kind;
+the marts rebuild reads whole weeks for every commodity either way.
+
 ## Quality checks: bad rows are quarantined, bad days are blocked
 A few bad rows are normal in this data (about 2 a day in the history: a zero
 price, or min > modal). Cleaning rejects those rows with a reason and keeps
